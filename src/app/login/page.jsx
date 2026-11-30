@@ -2,23 +2,43 @@
 import { useState } from "react";
 import { useRouter } from "next/navigation";
 
-const GIBBERISH_LIST = [
+const BLOCKED_WORDS = [
   "asdf", "asdfg", "qwerty", "zxcv", "zxcvb",
   "test", "admin", "user", "root", "1234", "12345"
 ];
 
 function getUsernameError(input) {
   const trimmed = (input || "").trim();
-  if (trimmed.length < 4) {
-    return "Invalid username. Enter at least 4 characters.";
+  if (trimmed.length < 3) {
+    return "Username must be at least 3 characters.";
   }
   if (/(.)\1{2,}/.test(trimmed)) {
-    return "Invalid username. Do not use repeated characters.";
+    return "Avoid 3 or more repeated characters in a row.";
   }
-  if (GIBBERISH_LIST.includes(trimmed.toLowerCase())) {
-    return "Invalid username. Enter a valid username.";
+  if (BLOCKED_WORDS.includes(trimmed.toLowerCase())) {
+    return "Please enter a different username.";
   }
   return null;
+}
+
+function getPasswordChecks(pw) {
+  const value = pw || "";
+  return {
+    minLength: value.length >= 8,
+    hasUpper: /[A-Z]/.test(value),
+    hasLower: /[a-z]/.test(value),
+    hasSpecial: /[^A-Za-z0-9]/.test(value),
+  };
+}
+
+function isPasswordValid(pw) {
+  const checks = getPasswordChecks(pw);
+  return (
+    checks.minLength &&
+    checks.hasUpper &&
+    checks.hasLower &&
+    checks.hasSpecial
+  );
 }
 
 export default function AuthPage() {
@@ -29,6 +49,8 @@ export default function AuthPage() {
   const [showPassword, setShowPassword] = useState(false);
   const [errorMsg, setErrorMsg] = useState("");
   const router = useRouter();
+
+  const passwordChecks = getPasswordChecks(password);
 
   const switchMode = (nextMode) => {
     setMode(nextMode);
@@ -41,10 +63,10 @@ export default function AuthPage() {
     e.preventDefault();
     setErrorMsg("");
 
-    const validationError = getUsernameError(username);
-    if (validationError) {
+    const usernameError = getUsernameError(username);
+    if (usernameError) {
       setErrorMsg(
-        mode === "login" ? "Invalid username or password!" : validationError
+        mode === "login" ? "Invalid username or password!" : usernameError
       );
       return;
     }
@@ -58,6 +80,11 @@ export default function AuthPage() {
       } else {
         setErrorMsg("Invalid username or password!");
       }
+      return;
+    }
+
+    if (!isPasswordValid(password)) {
+      setErrorMsg("Please meet all password requirements below.");
       return;
     }
 
@@ -86,7 +113,7 @@ export default function AuthPage() {
         <p className="text-sm text-slate-500 text-center mb-6">
           {mode === "login"
             ? "Please enter your account details."
-            : "Enter a valid username to register."}
+            : "Create your account on this page."}
         </p>
 
         {errorMsg && (
@@ -119,9 +146,52 @@ export default function AuthPage() {
               required
               value={password}
               onChange={(e) => setPassword(e.target.value)}
-              placeholder={mode === "login" ? "Enter your password" : "Create a password"}
+              placeholder={
+                mode === "login" ? "Enter your password" : "Create a strong password"
+              }
               className="w-full px-4 py-2 border border-slate-300 rounded-lg focus:ring-2 focus:ring-blue-500 outline-none text-slate-800"
             />
+
+            {mode === "register" && (
+              <ul className="mt-2.5 space-y-1 text-xs">
+                <li
+                  className={
+                    passwordChecks.minLength
+                      ? "text-emerald-600 font-semibold"
+                      : "text-slate-500"
+                  }
+                >
+                  {passwordChecks.minLength ? "✓" : "•"} At least 8 characters
+                </li>
+                <li
+                  className={
+                    passwordChecks.hasUpper
+                      ? "text-emerald-600 font-semibold"
+                      : "text-slate-500"
+                  }
+                >
+                  {passwordChecks.hasUpper ? "✓" : "•"} At least 1 capital letter (A–Z)
+                </li>
+                <li
+                  className={
+                    passwordChecks.hasLower
+                      ? "text-emerald-600 font-semibold"
+                      : "text-slate-500"
+                  }
+                >
+                  {passwordChecks.hasLower ? "✓" : "•"} At least 1 small letter (a–z)
+                </li>
+                <li
+                  className={
+                    passwordChecks.hasSpecial
+                      ? "text-emerald-600 font-semibold"
+                      : "text-slate-500"
+                  }
+                >
+                  {passwordChecks.hasSpecial ? "✓" : "•"} At least 1 symbol (like . ! @ #)
+                </li>
+              </ul>
+            )}
           </div>
 
           {mode === "register" && (
