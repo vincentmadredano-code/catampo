@@ -1,85 +1,89 @@
 "use client";
-
 import { useState } from "react";
 import { useRouter } from "next/navigation";
 import Link from "next/link";
 
-function validateUsername(input) {
-  const value = input.trim();
+const BLOCKED_WORDS = [
+  "asdf", "asdfg", "qwerty", "zxcv", "zxcvb",
+  "test", "admin", "user", "root", "1234", "12345"
+];
 
-  // 1. Must be at least 4 characters
-  if (value.length < 4) {
-    return "Username must be at least 4 characters long.";
+function getUsernameError(input) {
+  const trimmed = (input || "").trim();
+  if (trimmed.length < 3) {
+    return "Username must be at least 3 characters.";
   }
-
-  // 2. Reject repeated characters like "aaaa"
-  if (/^(.)\1+$/.test(value)) {
-    return "Invalid username. Do not use repeated characters.";
+  if (/(.)\1{2,}/.test(trimmed)) {
+    return "Avoid 3 or more repeated characters in a row.";
   }
-
-  // 3. Block keyboard mash / gibberish lists
-  const gibberishList = [
-    "asdf", "asdfgh", "qwerty", "zxcv", "zxcvbn",
-    "test", "admin", "user", "abcd", "1234", "12345",
-    "gfgffgfgf", "gfgf"
-  ];
-  if (gibberishList.includes(value.toLowerCase())) {
-    return "Invalid username. Please enter a proper name.";
+  if (BLOCKED_WORDS.includes(trimmed.toLowerCase())) {
+    return "Please enter a different username.";
   }
+  return null;
+}
 
-  // 4. Require realistic structure: either Full Name (Words with spaces) 
-  // OR a proper alphanumeric username containing at least one vowel
-  const isFullName = /^[A-Za-z]{2,}(?:\s+[A-Za-z]{2,})+$/.test(value);
-  const isProperUsername =
-    /^(?=.*[A-Za-z])[A-Za-z0-9._-]{4,20}$/.test(value) && /[aeiouAEIOU]/.test(value);
+function getPasswordChecks(pw) {
+  const value = pw || "";
+  return {
+    minLength: value.length >= 8,
+    hasUpper: /[A-Z]/.test(value),
+    hasLower: /[a-z]/.test(value),
+    hasSpecial: /[^A-Za-z0-9]/.test(value),
+  };
+}
 
-  if (!isFullName && !isProperUsername) {
-    return "Invalid username. Enter your real First & Last Name or a valid username.";
-  }
-
-  return "";
+function isPasswordValid(pw) {
+  const checks = getPasswordChecks(pw);
+  return (
+    checks.minLength &&
+    checks.hasUpper &&
+    checks.hasLower &&
+    checks.hasSpecial
+  );
 }
 
 export default function RegisterPage() {
   const [username, setUsername] = useState("");
   const [password, setPassword] = useState("");
   const [confirmPassword, setConfirmPassword] = useState("");
-  const [error, setError] = useState("");
+  const [showPassword, setShowPassword] = useState(false);
+  const [errorMsg, setErrorMsg] = useState("");
   const router = useRouter();
+
+  const passwordChecks = getPasswordChecks(password);
 
   const handleRegister = (e) => {
     e.preventDefault();
-    const cleanUsername = username.trim();
+    setErrorMsg("");
 
-    const validationError = validateUsername(cleanUsername);
-    if (validationError) {
-      setError(validationError);
+    const cleanUsername = username.trim();
+    const usernameError = getUsernameError(cleanUsername);
+    if (usernameError) {
+      setErrorMsg(usernameError);
       return;
     }
 
-    if (password.length < 4) {
-      setError("Password must be at least 4 characters long.");
+    if (!isPasswordValid(password)) {
+      setErrorMsg("Password must meet all requirements below.");
       return;
     }
 
     if (password !== confirmPassword) {
-      setError("Passwords do not match.");
+      setErrorMsg("Passwords do not match.");
       return;
     }
 
     const users = JSON.parse(localStorage.getItem("users") || "{}");
 
     if (users[cleanUsername]) {
-      setError("This username is already taken. Please choose another.");
+      setErrorMsg("That username is already taken.");
       return;
     }
 
     users[cleanUsername] = { password };
     localStorage.setItem("users", JSON.stringify(users));
-
-    setError("");
-    alert("Account created successfully!");
-    router.push("/login");
+    localStorage.setItem("currentUser", cleanUsername);
+    router.push("/profile");
   };
 
   return (
@@ -89,12 +93,12 @@ export default function RegisterPage() {
           Create an Account
         </h1>
         <p className="text-sm text-slate-500 text-center mb-6">
-          Enter a valid username or real name to register.
+          Create your account below.
         </p>
 
-        {error && (
-          <div className="mb-4 p-3 rounded-lg bg-red-50 border border-red-200 text-red-600 text-sm">
-            {error}
+        {errorMsg && (
+          <div className="mb-4 rounded-lg bg-red-50 border border-red-200 px-3 py-2 text-sm text-red-700">
+            {errorMsg}
           </div>
         )}
 
@@ -108,7 +112,7 @@ export default function RegisterPage() {
               required
               value={username}
               onChange={(e) => setUsername(e.target.value)}
-              placeholder="e.g., Vincent Catampo"
+              placeholder="Enter your username"
               className="w-full px-4 py-2 border border-slate-300 rounded-lg focus:ring-2 focus:ring-blue-500 outline-none text-slate-800"
             />
           </div>
@@ -118,13 +122,52 @@ export default function RegisterPage() {
               Password
             </label>
             <input
-              type="password"
+              type={showPassword ? "text" : "password"}
               required
               value={password}
               onChange={(e) => setPassword(e.target.value)}
-              placeholder="Create a password"
+              placeholder="Create a strong password"
               className="w-full px-4 py-2 border border-slate-300 rounded-lg focus:ring-2 focus:ring-blue-500 outline-none text-slate-800"
             />
+
+            <ul className="mt-2.5 space-y-1 text-xs">
+              <li
+                className={
+                  passwordChecks.minLength
+                    ? "text-emerald-600 font-semibold"
+                    : "text-slate-500"
+                }
+              >
+                {passwordChecks.minLength ? "✓" : "•"} At least 8 characters
+              </li>
+              <li
+                className={
+                  passwordChecks.hasUpper
+                    ? "text-emerald-600 font-semibold"
+                    : "text-slate-500"
+                }
+              >
+                {passwordChecks.hasUpper ? "✓" : "•"} At least 1 capital letter (A–Z)
+              </li>
+              <li
+                className={
+                  passwordChecks.hasLower
+                    ? "text-emerald-600 font-semibold"
+                    : "text-slate-500"
+                }
+              >
+                {passwordChecks.hasLower ? "✓" : "•"} At least 1 small letter (a–z)
+              </li>
+              <li
+                className={
+                  passwordChecks.hasSpecial
+                    ? "text-emerald-600 font-semibold"
+                    : "text-slate-500"
+                }
+              >
+                {passwordChecks.hasSpecial ? "✓" : "•"} At least 1 symbol (like . ! @ #)
+              </li>
+            </ul>
           </div>
 
           <div>
@@ -132,7 +175,7 @@ export default function RegisterPage() {
               Confirm Password
             </label>
             <input
-              type="password"
+              type={showPassword ? "text" : "password"}
               required
               value={confirmPassword}
               onChange={(e) => setConfirmPassword(e.target.value)}
@@ -141,9 +184,22 @@ export default function RegisterPage() {
             />
           </div>
 
+          <div className="flex items-center">
+            <input
+              id="show-pass"
+              type="checkbox"
+              checked={showPassword}
+              onChange={() => setShowPassword(!showPassword)}
+              className="mr-2 rounded text-blue-600"
+            />
+            <label htmlFor="show-pass" className="text-sm text-slate-600">
+              Show Password
+            </label>
+          </div>
+
           <button
             type="submit"
-            className="w-full bg-blue-600 hover:bg-blue-700 text-white font-semibold py-2.5 rounded-lg transition"
+            className="w-full bg-blue-600 hover:bg-blue-700 text-white font-semibold py-2.5 rounded-lg transition duration-200"
           >
             Create Account
           </button>
