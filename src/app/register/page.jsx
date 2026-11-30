@@ -7,28 +7,34 @@ import Link from "next/link";
 function validateUsername(input) {
   const value = input.trim();
 
+  // 1. Must be at least 4 characters
   if (value.length < 4) {
     return "Username must be at least 4 characters long.";
   }
 
+  // 2. Reject repeated characters like "aaaa"
   if (/^(.)\1+$/.test(value)) {
     return "Invalid username. Do not use repeated characters.";
   }
 
+  // 3. Block keyboard mash / gibberish lists
   const gibberishList = [
     "asdf", "asdfgh", "qwerty", "zxcv", "zxcvbn",
-    "test", "admin", "user", "abcd", "1234", "12345"
+    "test", "admin", "user", "abcd", "1234", "12345",
+    "gfgffgfgf", "gfgf"
   ];
   if (gibberishList.includes(value.toLowerCase())) {
-    return "Invalid username. Please enter your real name or a proper username.";
+    return "Invalid username. Please enter a proper name.";
   }
 
+  // 4. Require realistic structure: either Full Name (Words with spaces) 
+  // OR a proper alphanumeric username containing at least one vowel
   const isFullName = /^[A-Za-z]{2,}(?:\s+[A-Za-z]{2,})+$/.test(value);
   const isProperUsername =
     /^(?=.*[A-Za-z])[A-Za-z0-9._-]{4,20}$/.test(value) && /[aeiouAEIOU]/.test(value);
 
   if (!isFullName && !isProperUsername) {
-    return "Invalid username. Enter your real First & Last Name (e.g., Vincent Catampo) or a valid username.";
+    return "Invalid username. Enter your real First & Last Name or a valid username.";
   }
 
   return "";
@@ -72,7 +78,7 @@ export default function RegisterPage() {
     localStorage.setItem("users", JSON.stringify(users));
 
     setError("");
-    alert("Account created successfully! Please log in.");
+    alert("Account created successfully!");
     router.push("/login");
   };
 
@@ -83,7 +89,7 @@ export default function RegisterPage() {
           Create an Account
         </h1>
         <p className="text-sm text-slate-500 text-center mb-6">
-          Enter your real name or valid username to register.
+          Enter a valid username or real name to register.
         </p>
 
         {error && (
@@ -95,7 +101,7 @@ export default function RegisterPage() {
         <form onSubmit={handleRegister} className="space-y-4">
           <div>
             <label className="block text-sm font-medium text-slate-700 mb-1">
-              Full Name or Username
+              Username
             </label>
             <input
               type="text"
