@@ -50,7 +50,7 @@ export default function ProfilePage() {
   };
 
   // Ensures links open properly even if the user forgets "https://"
-  const formatUrl = (url: string) => {
+  const formatUrl = (url) => {
     if (!url) return "#";
     return url.startsWith("http://") || url.startsWith("https://") ? url : `https://${url}`;
   };
