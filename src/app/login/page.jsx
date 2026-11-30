@@ -63,7 +63,8 @@ export default function AuthPage() {
     e.preventDefault();
     setErrorMsg("");
 
-    const usernameError = getUsernameError(username);
+    const cleanUsername = username.trim();
+    const usernameError = getUsernameError(cleanUsername);
     if (usernameError) {
       setErrorMsg(
         mode === "login" ? "Invalid username or password!" : usernameError
@@ -71,20 +72,20 @@ export default function AuthPage() {
       return;
     }
 
+    if (!isPasswordValid(password)) {
+      setErrorMsg("Password must meet all requirements below.");
+      return;
+    }
+
     const users = JSON.parse(localStorage.getItem("users") || "{}");
 
     if (mode === "login") {
-      if (users[username] && users[username].password === password) {
-        localStorage.setItem("currentUser", username);
+      if (users[cleanUsername] && users[cleanUsername].password === password) {
+        localStorage.setItem("currentUser", cleanUsername);
         router.push("/profile");
       } else {
         setErrorMsg("Invalid username or password!");
       }
-      return;
-    }
-
-    if (!isPasswordValid(password)) {
-      setErrorMsg("Please meet all password requirements below.");
       return;
     }
 
@@ -93,14 +94,14 @@ export default function AuthPage() {
       return;
     }
 
-    if (users[username]) {
+    if (users[cleanUsername]) {
       setErrorMsg("That username is already taken.");
       return;
     }
 
-    users[username] = { password };
+    users[cleanUsername] = { password };
     localStorage.setItem("users", JSON.stringify(users));
-    localStorage.setItem("currentUser", username);
+    localStorage.setItem("currentUser", cleanUsername);
     router.push("/profile");
   };
 
@@ -113,7 +114,7 @@ export default function AuthPage() {
         <p className="text-sm text-slate-500 text-center mb-6">
           {mode === "login"
             ? "Please enter your account details."
-            : "Create your account on this page."}
+            : "Create your account below."}
         </p>
 
         {errorMsg && (
@@ -152,46 +153,44 @@ export default function AuthPage() {
               className="w-full px-4 py-2 border border-slate-300 rounded-lg focus:ring-2 focus:ring-blue-500 outline-none text-slate-800"
             />
 
-            {mode === "register" && (
-              <ul className="mt-2.5 space-y-1 text-xs">
-                <li
-                  className={
-                    passwordChecks.minLength
-                      ? "text-emerald-600 font-semibold"
-                      : "text-slate-500"
-                  }
-                >
-                  {passwordChecks.minLength ? "✓" : "•"} At least 8 characters
-                </li>
-                <li
-                  className={
-                    passwordChecks.hasUpper
-                      ? "text-emerald-600 font-semibold"
-                      : "text-slate-500"
-                  }
-                >
-                  {passwordChecks.hasUpper ? "✓" : "•"} At least 1 capital letter (A–Z)
-                </li>
-                <li
-                  className={
-                    passwordChecks.hasLower
-                      ? "text-emerald-600 font-semibold"
-                      : "text-slate-500"
-                  }
-                >
-                  {passwordChecks.hasLower ? "✓" : "•"} At least 1 small letter (a–z)
-                </li>
-                <li
-                  className={
-                    passwordChecks.hasSpecial
-                      ? "text-emerald-600 font-semibold"
-                      : "text-slate-500"
-                  }
-                >
-                  {passwordChecks.hasSpecial ? "✓" : "•"} At least 1 symbol (like . ! @ #)
-                </li>
-              </ul>
-            )}
+            <ul className="mt-2.5 space-y-1 text-xs">
+              <li
+                className={
+                  passwordChecks.minLength
+                    ? "text-emerald-600 font-semibold"
+                    : "text-slate-500"
+                }
+              >
+                {passwordChecks.minLength ? "✓" : "•"} At least 8 characters
+              </li>
+              <li
+                className={
+                  passwordChecks.hasUpper
+                    ? "text-emerald-600 font-semibold"
+                    : "text-slate-500"
+                }
+              >
+                {passwordChecks.hasUpper ? "✓" : "•"} At least 1 capital letter (A–Z)
+              </li>
+              <li
+                className={
+                  passwordChecks.hasLower
+                    ? "text-emerald-600 font-semibold"
+                    : "text-slate-500"
+                }
+              >
+                {passwordChecks.hasLower ? "✓" : "•"} At least 1 small letter (a–z)
+              </li>
+              <li
+                className={
+                  passwordChecks.hasSpecial
+                    ? "text-emerald-600 font-semibold"
+                    : "text-slate-500"
+                }
+              >
+                {passwordChecks.hasSpecial ? "✓" : "•"} At least 1 symbol (like . ! @ #)
+              </li>
+            </ul>
           </div>
 
           {mode === "register" && (
