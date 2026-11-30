@@ -1,6 +1,7 @@
 "use client";
 import { useState } from "react";
 import { useRouter } from "next/navigation";
+import Link from "next/link";
 
 const BLOCKED_WORDS = [
   "asdf", "asdfg", "qwerty", "zxcv", "zxcvb",
@@ -31,61 +32,51 @@ function getPasswordChecks(pw) {
   };
 }
 
-function isPasswordValid(pw) {
-  const checks = getPasswordChecks(pw);
-  return (
-    checks.minLength &&
-    checks.hasUpper &&
-    checks.hasLower &&
-    checks.hasSpecial
-  );
-}
-
-export default function AuthPage() {
-  const [mode, setMode] = useState("login"); // "login" | "register"
+export default function AuthPage({ initialMode = "login" }) {
+  const router = useRouter();
+  const [mode, setMode] = useState(initialMode);
   const [username, setUsername] = useState("");
   const [password, setPassword] = useState("");
   const [confirmPassword, setConfirmPassword] = useState("");
-  const [showPassword, setShowPassword] = useState(false);
   const [errorMsg, setErrorMsg] = useState("");
-  const router = useRouter();
 
   const passwordChecks = getPasswordChecks(password);
-
-  const switchMode = (nextMode) => {
-    setMode(nextMode);
-    setErrorMsg("");
-    setPassword("");
-    setConfirmPassword("");
-  };
+  const allPasswordValid =
+    passwordChecks.minLength &&
+    passwordChecks.hasUpper &&
+    passwordChecks.hasLower &&
+    passwordChecks.hasSpecial;
 
   const handleSubmit = (e) => {
     e.preventDefault();
     setErrorMsg("");
 
     const cleanUsername = username.trim();
-    const usernameError = getUsernameError(cleanUsername);
-    if (usernameError) {
-      setErrorMsg(
-        mode === "login" ? "Invalid username or password!" : usernameError
-      );
-      return;
-    }
-
-    if (!isPasswordValid(password)) {
-      setErrorMsg("Password must meet all requirements below.");
-      return;
-    }
-
     const users = JSON.parse(localStorage.getItem("users") || "{}");
 
     if (mode === "login") {
-      if (users[cleanUsername] && users[cleanUsername].password === password) {
-        localStorage.setItem("currentUser", cleanUsername);
-        router.push("/profile");
-      } else {
-        setErrorMsg("Invalid username or password!");
+      if (!cleanUsername || !password) {
+        setErrorMsg("Please enter both username and password.");
+        return;
       }
+      if (!users[cleanUsername] || users[cleanUsername].password !== password) {
+        setErrorMsg("Invalid username or password!");
+        return;
+      }
+      localStorage.setItem("currentUser", cleanUsername);
+      router.push("/profile");
+      return;
+    }
+
+    // Register validation
+    const usernameError = getUsernameError(cleanUsername);
+    if (usernameError) {
+      setErrorMsg(usernameError);
+      return;
+    }
+
+    if (!allPasswordValid) {
+      setErrorMsg("Password must meet all requirements below.");
       return;
     }
 
@@ -113,12 +104,12 @@ export default function AuthPage() {
         </h1>
         <p className="text-sm text-slate-500 text-center mb-6">
           {mode === "login"
-            ? "Please enter your account details."
-            : "Create your account below."}
+            ? "Sign in with your registered account"
+            : "Register a new student portal account"}
         </p>
 
         {errorMsg && (
-          <div className="mb-4 rounded-lg bg-red-50 border border-red-200 px-3 py-2 text-sm text-red-700">
+          <div className="mb-4 p-3 rounded-lg bg-red-50 border border-red-200 text-red-600 text-sm font-medium">
             {errorMsg}
           </div>
         )}
@@ -130,11 +121,10 @@ export default function AuthPage() {
             </label>
             <input
               type="text"
-              required
               value={username}
               onChange={(e) => setUsername(e.target.value)}
-              placeholder="Enter your username"
-              className="w-full px-4 py-2 border border-slate-300 rounded-lg focus:ring-2 focus:ring-blue-500 outline-none text-slate-800"
+              placeholder="Enter username"
+              className="w-full px-4 py-2.5 rounded-lg border border-slate-300 text-slate-900 focus:outline-none focus:ring-2 focus:ring-blue-500"
             />
           </div>
 
@@ -143,103 +133,67 @@ export default function AuthPage() {
               Password
             </label>
             <input
-              type={showPassword ? "text" : "password"}
-              required
+              type="password"
               value={password}
               onChange={(e) => setPassword(e.target.value)}
-              placeholder={
-                mode === "login" ? "Enter your password" : "Create a strong password"
-              }
-              className="w-full px-4 py-2 border border-slate-300 rounded-lg focus:ring-2 focus:ring-blue-500 outline-none text-slate-800"
+              placeholder="Enter password"
+              className="w-full px-4 py-2.5 rounded-lg border border-slate-300 text-slate-900 focus:outline-none focus:ring-2 focus:ring-blue-500"
             />
-
-            <ul className="mt-2.5 space-y-1 text-xs">
-              <li
-                className={
-                  passwordChecks.minLength
-                    ? "text-emerald-600 font-semibold"
-                    : "text-slate-500"
-                }
-              >
-                {passwordChecks.minLength ? "✓" : "•"} At least 8 characters
-              </li>
-              <li
-                className={
-                  passwordChecks.hasUpper
-                    ? "text-emerald-600 font-semibold"
-                    : "text-slate-500"
-                }
-              >
-                {passwordChecks.hasUpper ? "✓" : "•"} At least 1 capital letter (A–Z)
-              </li>
-              <li
-                className={
-                  passwordChecks.hasLower
-                    ? "text-emerald-600 font-semibold"
-                    : "text-slate-500"
-                }
-              >
-                {passwordChecks.hasLower ? "✓" : "•"} At least 1 small letter (a–z)
-              </li>
-              <li
-                className={
-                  passwordChecks.hasSpecial
-                    ? "text-emerald-600 font-semibold"
-                    : "text-slate-500"
-                }
-              >
-                {passwordChecks.hasSpecial ? "✓" : "•"} At least 1 symbol (like . ! @ #)
-              </li>
-            </ul>
           </div>
 
           {mode === "register" && (
-            <div>
-              <label className="block text-sm font-medium text-slate-700 mb-1">
-                Confirm Password
-              </label>
-              <input
-                type={showPassword ? "text" : "password"}
-                required
-                value={confirmPassword}
-                onChange={(e) => setConfirmPassword(e.target.value)}
-                placeholder="Re-enter your password"
-                className="w-full px-4 py-2 border border-slate-300 rounded-lg focus:ring-2 focus:ring-blue-500 outline-none text-slate-800"
-              />
-            </div>
-          )}
+            <>
+              <div>
+                <label className="block text-sm font-medium text-slate-700 mb-1">
+                  Confirm Password
+                </label>
+                <input
+                  type="password"
+                  value={confirmPassword}
+                  onChange={(e) => setConfirmPassword(e.target.value)}
+                  placeholder="Confirm password"
+                  className="w-full px-4 py-2.5 rounded-lg border border-slate-300 text-slate-900 focus:outline-none focus:ring-2 focus:ring-blue-500"
+                />
+              </div>
 
-          <div className="flex items-center">
-            <input
-              id="show-pass"
-              type="checkbox"
-              checked={showPassword}
-              onChange={() => setShowPassword(!showPassword)}
-              className="mr-2 rounded text-blue-600"
-            />
-            <label htmlFor="show-pass" className="text-sm text-slate-600">
-              Show Password
-            </label>
-          </div>
+              <ul className="text-xs space-y-1 bg-slate-50 p-3 rounded-lg border border-slate-200">
+                <li className={passwordChecks.minLength ? "text-emerald-600 font-semibold" : "text-slate-500"}>
+                  {passwordChecks.minLength ? "✓" : "•"} At least 8 characters
+                </li>
+                <li className={passwordChecks.hasUpper ? "text-emerald-600 font-semibold" : "text-slate-500"}>
+                  {passwordChecks.hasUpper ? "✓" : "•"} At least 1 uppercase letter
+                </li>
+                <li className={passwordChecks.hasLower ? "text-emerald-600 font-semibold" : "text-slate-500"}>
+                  {passwordChecks.hasLower ? "✓" : "•"} At least 1 lowercase letter
+                </li>
+                <li className={passwordChecks.hasSpecial ? "text-emerald-600 font-semibold" : "text-slate-500"}>
+                  {passwordChecks.hasSpecial ? "✓" : "•"} At least 1 special character
+                </li>
+              </ul>
+            </>
+          )}
 
           <button
             type="submit"
-            className="w-full bg-blue-600 hover:bg-blue-700 text-white font-semibold py-2.5 rounded-lg transition duration-200"
+            className="w-full py-2.5 px-4 bg-blue-600 hover:bg-blue-700 text-white font-semibold rounded-lg transition cursor-pointer"
           >
-            {mode === "login" ? "Login" : "Create Account"}
+            {mode === "login" ? "Login" : "Register"}
           </button>
         </form>
 
-        <p className="text-center text-sm text-slate-600 mt-6">
+        <div className="mt-6 text-center text-sm text-slate-600">
           {mode === "login" ? (
             <>
               Don&apos;t have an account?{" "}
               <button
                 type="button"
-                onClick={() => switchMode("register")}
-                className="text-blue-600 font-semibold hover:underline"
+                onClick={() => {
+                  setMode("register");
+                  setErrorMsg("");
+                }}
+                className="text-blue-600 font-semibold hover:underline cursor-pointer"
               >
-                Create an account
+                Register
               </button>
             </>
           ) : (
@@ -247,14 +201,23 @@ export default function AuthPage() {
               Already have an account?{" "}
               <button
                 type="button"
-                onClick={() => switchMode("login")}
-                className="text-blue-600 font-semibold hover:underline"
+                onClick={() => {
+                  setMode("login");
+                  setErrorMsg("");
+                }}
+                className="text-blue-600 font-semibold hover:underline cursor-pointer"
               >
                 Login
               </button>
             </>
           )}
-        </p>
+        </div>
+
+        <div className="mt-4 text-center">
+          <Link href="/" className="text-xs text-slate-400 hover:text-slate-600">
+            ← Back to Home
+          </Link>
+        </div>
       </div>
     </div>
   );
