@@ -234,12 +234,10 @@ export default function StudentScheduleSection({ userId }) {
         end_time: editEndTime,
       })
       .eq('id', id)
-      .select()
-      .single();
 
     setUpdatingSubject(false);
     if (error) {
-      setErrorMsg(error.message);
+      setErrorMsg(error.message); 
     } else if (data) {
       setSchedules((prev) =>
         prev
