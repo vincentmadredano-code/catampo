@@ -2,6 +2,7 @@
 
 import { useState, useEffect } from "react";
 import { supabase } from "@/lib/supabase";
+import StudentScheduleSection from "@/components/StudentScheduleSection";
 
 async function hashPassword(password) {
   const encoder = new TextEncoder();
@@ -13,14 +14,16 @@ async function hashPassword(password) {
 }
 
 const SAFE_PROFILE_COLUMNS =
-  "username, avatar_url, hobbies, favorite_quote, facebook_url, instagram_url, tiktok_url, github_url, twitter_url";
+  "id, username, avatar_url, hobbies, favorite_quote, facebook_url, instagram_url, tiktok_url, github_url, twitter_url";
 
 export default function StudentPortalApp() {
   const [view, setView] = useState("login");
   const [currentUser, setCurrentUser] = useState(null);
+  const [currentUserId, setCurrentUserId] = useState(null);
   const [viewingUser, setViewingUser] = useState(null);
   const [loading, setLoading] = useState(true);
   const [submitting, setSubmitting] = useState(false);
+  const [showScheduleView, setShowScheduleView] = useState(true);
 
   const [username, setUsername] = useState("");
   const [password, setPassword] = useState("");
@@ -39,8 +42,6 @@ export default function StudentPortalApp() {
   });
 
   const [isEditing, setIsEditing] = useState(false);
-
-  // Classmate search state
   const [classmates, setClassmates] = useState([]);
   const [searchQuery, setSearchQuery] = useState("");
   const [showDropdown, setShowDropdown] = useState(false);
@@ -76,6 +77,7 @@ export default function StudentPortalApp() {
     setIsEditing(false);
     setSearchQuery("");
     setShowDropdown(false);
+    setShowScheduleView(false);
 
     const { data: userData, error } = await supabase
       .from("profiles")
@@ -104,8 +106,10 @@ export default function StudentPortalApp() {
 
       if (!error && userData) {
         setCurrentUser(userData.username);
+        setCurrentUserId(userData.id || userData.username);
         applyProfileToState(userData);
         await fetchClassmates();
+        setShowScheduleView(true);
         setView("profile");
       } else {
         localStorage.removeItem("currentUser");
@@ -168,9 +172,11 @@ export default function StudentPortalApp() {
 
     localStorage.setItem("currentUser", cleanUsername);
     setCurrentUser(cleanUsername);
+    setCurrentUserId(createdUser.id || cleanUsername);
     applyProfileToState(createdUser);
     await fetchClassmates();
-    setIsEditing(true);
+    setShowScheduleView(true);
+    setIsEditing(false);
     setView("profile");
     setUsername("");
     setPassword("");
@@ -205,8 +211,10 @@ export default function StudentPortalApp() {
     setSubmitting(false);
     localStorage.setItem("currentUser", cleanUsername);
     setCurrentUser(cleanUsername);
+    setCurrentUserId(userData.id || cleanUsername);
     applyProfileToState(userData);
     await fetchClassmates();
+    setShowScheduleView(true);
     setIsEditing(false);
     setView("profile");
     setUsername("");
@@ -216,8 +224,10 @@ export default function StudentPortalApp() {
   const handleLogout = () => {
     localStorage.removeItem("currentUser");
     setCurrentUser(null);
+    setCurrentUserId(null);
     setViewingUser(null);
     setSearchQuery("");
+    setShowScheduleView(true);
     setView("login");
   };
 
@@ -430,10 +440,8 @@ export default function StudentPortalApp() {
   return (
     <div className="min-h-screen bg-slate-50 py-10 px-4">
       <div className="max-w-xl mx-auto bg-white rounded-2xl shadow-md border border-slate-100">
-        {/* Blue Header Banner with Integrated Search Bar + Logout */}
-        <div className="bg-blue-600 h-28 rounded-t-2xl px-4 pt-3.5 flex items-start justify-between gap-3 relative">
-          {/* Top-Left Translucent Search Input */}
-          <div className="relative w-64 max-w-[68%]">
+        <div className="bg-blue-600 h-28 rounded-t-2xl px-4 pt-3.5 flex items-start justify-between gap-2 relative">
+          <div className="relative w-56 sm:w-64 max-w-[60%]">
             <div className="relative flex items-center">
               <svg
                 className="w-4 h-4 text-white/80 absolute left-3 pointer-events-none"
@@ -462,7 +470,6 @@ export default function StudentPortalApp() {
               />
             </div>
 
-            {/* Dropdown Results */}
             {showDropdown && (
               <div className="absolute left-0 right-0 mt-1.5 max-h-52 overflow-y-auto rounded-xl border border-slate-200 bg-white divide-y divide-slate-100 shadow-lg z-20">
                 {filteredClassmates.length === 0 ? (
@@ -476,7 +483,9 @@ export default function StudentPortalApp() {
                       type="button"
                       onMouseDown={() => handleSelectProfile(student.username)}
                       className={`w-full px-3 py-2 text-left flex items-center justify-between hover:bg-slate-50 transition ${
-                        student.username === viewingUser ? "bg-blue-50/70" : ""
+                        !showScheduleView && student.username === viewingUser
+                          ? "bg-blue-50/70"
+                          : ""
                       }`}
                     >
                       <div className="flex items-center gap-2 min-w-0">
@@ -501,7 +510,9 @@ export default function StudentPortalApp() {
                         </span>
                       </div>
                       <span className="text-[11px] text-slate-400 shrink-0 ml-2">
-                        {student.username === viewingUser ? "Viewing" : "View"}
+                        {!showScheduleView && student.username === viewingUser
+                          ? "Viewing"
+                          : "View"}
                       </span>
                     </button>
                   ))
@@ -510,191 +521,245 @@ export default function StudentPortalApp() {
             )}
           </div>
 
-          {/* Top-Right Logout Button */}
-          <button
-            onClick={handleLogout}
-            className="bg-white/20 hover:bg-white/30 text-white text-xs font-medium px-3 py-1.5 rounded-lg backdrop-blur-sm transition shrink-0"
-          >
-            Logout
-          </button>
+          <div className="flex items-center gap-1.5 shrink-0">
+            <button
+              type="button"
+              onClick={async () => {
+                if (showScheduleView) {
+                  if (viewingUser !== currentUser && currentUser) {
+                    await handleSelectProfile(currentUser);
+                  }
+                  setShowScheduleView(false);
+                } else {
+                  setIsEditing(false);
+                  setShowScheduleView(true);
+                }
+              }}
+              className="bg-white/20 hover:bg-white/30 text-white text-xs font-medium px-3 py-1.5 rounded-lg backdrop-blur-sm transition"
+            >
+              {showScheduleView ? "Profile" : "Schedule"}
+            </button>
+
+            <button
+              onClick={handleLogout}
+              className="bg-white/20 hover:bg-white/30 text-white text-xs font-medium px-3 py-1.5 rounded-lg backdrop-blur-sm transition"
+            >
+              Logout
+            </button>
+          </div>
         </div>
 
-        <div className="px-8 pb-8">
-          <div className="relative -mt-14 mb-4 flex justify-between items-end">
-            <div className="w-28 h-28 rounded-full border-4 border-white bg-slate-200 overflow-hidden shadow-md flex items-center justify-center">
-              {profilePic ? (
-                <img
-                  src={profilePic}
-                  alt="Profile"
-                  className="w-full h-full object-cover"
-                />
-              ) : (
-                <span className="text-3xl font-bold text-slate-400">
-                  {viewingUser?.charAt(0).toUpperCase()}
-                </span>
-              )}
-            </div>
-
-            {isOwnProfile && !isEditing && (
-              <button
-                onClick={() => setIsEditing(true)}
-                className="bg-slate-100 hover:bg-slate-200 text-slate-700 text-sm font-medium px-4 py-2 rounded-lg transition"
-              >
-                Edit Profile
-              </button>
-            )}
-
-            {!isOwnProfile && (
+        {showScheduleView ? (
+          <div className="px-4 sm:px-6 pb-8 pt-4">
+            <div className="flex items-center justify-between mb-2 px-1">
+              <div>
+                <h1 className="text-xl font-bold text-slate-800">Student Home</h1>
+                <p className="text-xs text-slate-500">
+                  Logged in as @{currentUser}
+                </p>
+              </div>
               <button
                 type="button"
-                onClick={() => handleSelectProfile(currentUser)}
-                className="bg-blue-50 hover:bg-blue-100 text-blue-600 text-sm font-medium px-4 py-2 rounded-lg transition"
+                onClick={() => setShowScheduleView(false)}
+                className="bg-blue-50 hover:bg-blue-100 text-blue-600 text-xs font-semibold px-3 py-1.5 rounded-lg transition"
               >
-                ← My Profile
+                View Profile →
               </button>
-            )}
+            </div>
+
+            <StudentScheduleSection userId={currentUserId || currentUser} />
           </div>
-
-          <h1 className="text-2xl font-bold text-slate-800">@{viewingUser}</h1>
-
-          {isOwnProfile && isEditing ? (
-            <form onSubmit={handleSaveProfile} className="mt-6 space-y-5">
-              <div>
-                <label className="block text-sm font-medium text-slate-700 mb-1">
-                  Add Profile Picture
-                </label>
-                <input
-                  type="file"
-                  accept="image/*"
-                  onChange={handleImageUpload}
-                  className="block w-full text-sm text-slate-500 file:mr-4 file:py-2 file:px-4 file:rounded-lg file:border-0 file:text-sm file:font-semibold file:bg-blue-50 file:text-blue-600 hover:file:bg-blue-100"
-                />
+        ) : (
+          <div className="px-8 pb-8">
+            <div className="relative -mt-14 mb-4 flex justify-between items-end">
+              <div className="w-28 h-28 rounded-full border-4 border-white bg-slate-200 overflow-hidden shadow-md flex items-center justify-center">
+                {profilePic ? (
+                  <img
+                    src={profilePic}
+                    alt="Profile"
+                    className="w-full h-full object-cover"
+                  />
+                ) : (
+                  <span className="text-3xl font-bold text-slate-400">
+                    {viewingUser?.charAt(0).toUpperCase()}
+                  </span>
+                )}
               </div>
 
-              <div>
-                <label className="block text-sm font-medium text-slate-700 mb-1">
-                  What&apos;s your hobby?
-                </label>
-                <input
-                  type="text"
-                  value={hobby}
-                  onChange={(e) => setHobby(e.target.value)}
-                  placeholder="e.g., Coding, Gaming, Basketball, Reading..."
-                  className="w-full px-3 py-2 border border-slate-300 rounded-lg focus:outline-none focus:ring-2 focus:ring-blue-500 text-slate-800"
-                />
-              </div>
+              <div className="flex items-center gap-2">
+                {isOwnProfile && !isEditing && (
+                  <button
+                    onClick={() => setIsEditing(true)}
+                    className="bg-slate-100 hover:bg-slate-200 text-slate-700 text-sm font-medium px-4 py-2 rounded-lg transition"
+                  >
+                    Edit Profile
+                  </button>
+                )}
 
-              <div>
-                <label className="block text-sm font-medium text-slate-700 mb-1">
-                  Favorite Quote
-                </label>
-                <textarea
-                  rows="2"
-                  value={quote}
-                  onChange={(e) => setQuote(e.target.value)}
-                  placeholder="Write a quote that inspires you..."
-                  className="w-full px-3 py-2 border border-slate-300 rounded-lg focus:outline-none focus:ring-2 focus:ring-blue-500 text-slate-800"
-                />
-              </div>
-
-              <div className="space-y-3 pt-2 border-t border-slate-100">
-                <h3 className="text-sm font-semibold text-slate-700">
-                  Add Social Media Links
-                </h3>
-
-                {[
-                  { key: "facebook", label: "Facebook URL", placeholder: "https://facebook.com/yourname" },
-                  { key: "instagram", label: "Instagram URL", placeholder: "https://instagram.com/yourname" },
-                  { key: "tiktok", label: "TikTok URL", placeholder: "https://tiktok.com/@yourname" },
-                  { key: "github", label: "GitHub URL", placeholder: "https://github.com/yourname" },
-                  { key: "twitter", label: "X / Twitter URL", placeholder: "https://x.com/yourname" },
-                ].map((platform) => (
-                  <div key={platform.key}>
-                    <label className="block text-xs font-medium text-slate-500 mb-1">
-                      {platform.label}
-                    </label>
-                    <input
-                      type="text"
-                      value={socials[platform.key]}
-                      onChange={(e) =>
-                        setSocials({ ...socials, [platform.key]: e.target.value })
-                      }
-                      placeholder={platform.placeholder}
-                      className="w-full px-3 py-2 text-sm border border-slate-300 rounded-lg focus:outline-none focus:ring-2 focus:ring-blue-500 text-slate-800"
-                    />
-                  </div>
-                ))}
-              </div>
-
-              <div className="flex gap-3 pt-2">
-                <button
-                  type="submit"
-                  disabled={submitting}
-                  className="flex-1 bg-blue-600 hover:bg-blue-700 disabled:opacity-50 text-white font-semibold py-2 px-4 rounded-lg transition"
-                >
-                  {submitting ? "Saving..." : "Save Profile"}
-                </button>
-                <button
-                  type="button"
-                  onClick={() => setIsEditing(false)}
-                  className="px-4 py-2 border border-slate-300 text-slate-600 rounded-lg hover:bg-slate-50 transition"
-                >
-                  Cancel
-                </button>
-              </div>
-            </form>
-          ) : (
-            <div className="mt-6 space-y-6">
-              <div className="bg-slate-50 p-4 rounded-xl border border-slate-100">
-                <p className="text-xs font-semibold uppercase tracking-wider text-slate-400 mb-1">
-                  Quote
-                </p>
-                <p className="text-slate-700 italic">
-                  {quote ? `"${quote}"` : "No quote added yet."}
-                </p>
-              </div>
-
-              <div>
-                <p className="text-xs font-semibold uppercase tracking-wider text-slate-400 mb-1">
-                  Hobby
-                </p>
-                <p className="text-slate-800 font-medium">
-                  {hobby || "No hobby added yet."}
-                </p>
-              </div>
-
-              <div>
-                <p className="text-xs font-semibold uppercase tracking-wider text-slate-400 mb-3">
-                  Social Media Links
-                </p>
-                <div className="flex flex-wrap gap-2">
-                  {Object.entries(socials).map(([platform, link]) => {
-                    if (!link.trim()) return null;
-                    return (
-                      <a
-                        key={platform}
-                        href={formatUrl(link)}
-                        target="_blank"
-                        rel="noopener noreferrer"
-                        className="inline-flex items-center gap-2 px-4 py-2 bg-blue-50 hover:bg-blue-600 text-blue-600 hover:text-white font-medium text-sm rounded-lg capitalize transition duration-200"
-                      >
-                        {platform} ↗
-                      </a>
-                    );
-                  })}
-
-                  {Object.values(socials).every((val) => !val.trim()) && (
-                    <p className="text-sm text-slate-500">
-                      {isOwnProfile
-                        ? 'No social links added. Click "Edit Profile" to add yours.'
-                        : "No social links added yet."}
-                    </p>
-                  )}
-                </div>
+                {!isOwnProfile ? (
+                  <button
+                    type="button"
+                    onClick={() => handleSelectProfile(currentUser)}
+                    className="bg-blue-50 hover:bg-blue-100 text-blue-600 text-sm font-medium px-4 py-2 rounded-lg transition"
+                  >
+                    ← My Profile
+                  </button>
+                ) : (
+                  <button
+                    type="button"
+                    onClick={() => {
+                      setIsEditing(false);
+                      setShowScheduleView(true);
+                    }}
+                    className="bg-blue-50 hover:bg-blue-100 text-blue-600 text-sm font-medium px-4 py-2 rounded-lg transition"
+                  >
+                    ← Schedule
+                  </button>
+                )}
               </div>
             </div>
-          )}
-        </div>
+
+            <h1 className="text-2xl font-bold text-slate-800">@{viewingUser}</h1>
+
+            {isOwnProfile && isEditing ? (
+              <form onSubmit={handleSaveProfile} className="mt-6 space-y-5">
+                <div>
+                  <label className="block text-sm font-medium text-slate-700 mb-1">
+                    Add Profile Picture
+                  </label>
+                  <input
+                    type="file"
+                    accept="image/*"
+                    onChange={handleImageUpload}
+                    className="block w-full text-sm text-slate-500 file:mr-4 file:py-2 file:px-4 file:rounded-lg file:border-0 file:text-sm file:font-semibold file:bg-blue-50 file:text-blue-600 hover:file:bg-blue-100"
+                  />
+                </div>
+
+                <div>
+                  <label className="block text-sm font-medium text-slate-700 mb-1">
+                    What&apos;s your hobby?
+                  </label>
+                  <input
+                    type="text"
+                    value={hobby}
+                    onChange={(e) => setHobby(e.target.value)}
+                    placeholder="e.g., Coding, Gaming, Basketball, Reading..."
+                    className="w-full px-3 py-2 border border-slate-300 rounded-lg focus:outline-none focus:ring-2 focus:ring-blue-500 text-slate-800"
+                  />
+                </div>
+
+                <div>
+                  <label className="block text-sm font-medium text-slate-700 mb-1">
+                    Favorite Quote
+                  </label>
+                  <textarea
+                    rows="2"
+                    value={quote}
+                    onChange={(e) => setQuote(e.target.value)}
+                    placeholder="Write a quote that inspires you..."
+                    className="w-full px-3 py-2 border border-slate-300 rounded-lg focus:outline-none focus:ring-2 focus:ring-blue-500 text-slate-800"
+                  />
+                </div>
+
+                <div className="space-y-3 pt-2 border-t border-slate-100">
+                  <h3 className="text-sm font-semibold text-slate-700">
+                    Add Social Media Links
+                  </h3>
+
+                  {[
+                    { key: "facebook", label: "Facebook URL", placeholder: "https://facebook.com/yourname" },
+                    { key: "instagram", label: "Instagram URL", placeholder: "https://instagram.com/yourname" },
+                    { key: "tiktok", label: "TikTok URL", placeholder: "https://tiktok.com/@yourname" },
+                    { key: "github", label: "GitHub URL", placeholder: "https://github.com/yourname" },
+                    { key: "twitter", label: "X / Twitter URL", placeholder: "https://x.com/yourname" },
+                  ].map((platform) => (
+                    <div key={platform.key}>
+                      <label className="block text-xs font-medium text-slate-500 mb-1">
+                        {platform.label}
+                      </label>
+                      <input
+                        type="text"
+                        value={socials[platform.key]}
+                        onChange={(e) =>
+                          setSocials({ ...socials, [platform.key]: e.target.value })
+                        }
+                        placeholder={platform.placeholder}
+                        className="w-full px-3 py-2 text-sm border border-slate-300 rounded-lg focus:outline-none focus:ring-2 focus:ring-blue-500 text-slate-800"
+                      />
+                    </div>
+                  ))}
+                </div>
+
+                <div className="flex gap-3 pt-2">
+                  <button
+                    type="submit"
+                    disabled={submitting}
+                    className="flex-1 bg-blue-600 hover:bg-blue-700 disabled:opacity-50 text-white font-semibold py-2 px-4 rounded-lg transition"
+                  >
+                    {submitting ? "Saving..." : "Save Profile"}
+                  </button>
+                  <button
+                    type="button"
+                    onClick={() => setIsEditing(false)}
+                    className="px-4 py-2 border border-slate-300 text-slate-600 rounded-lg hover:bg-slate-50 transition"
+                  >
+                    Cancel
+                  </button>
+                </div>
+              </form>
+            ) : (
+              <div className="mt-6 space-y-6">
+                <div className="bg-slate-50 p-4 rounded-xl border border-slate-100">
+                  <p className="text-xs font-semibold uppercase tracking-wider text-slate-400 mb-1">
+                    Quote
+                  </p>
+                  <p className="text-slate-700 italic">
+                    {quote ? `"${quote}"` : "No quote added yet."}
+                  </p>
+                </div>
+
+                <div>
+                  <p className="text-xs font-semibold uppercase tracking-wider text-slate-400 mb-1">
+                    Hobby
+                  </p>
+                  <p className="text-slate-800 font-medium">
+                    {hobby || "No hobby added yet."}
+                  </p>
+                </div>
+
+                <div>
+                  <p className="text-xs font-semibold uppercase tracking-wider text-slate-400 mb-3">
+                    Social Media Links
+                  </p>
+                  <div className="flex flex-wrap gap-2">
+                    {Object.entries(socials).map(([platform, link]) => {
+                      if (!link.trim()) return null;
+                      return (
+                        <a
+                          key={platform}
+                          href={formatUrl(link)}
+                          target="_blank"
+                          rel="noopener noreferrer"
+                          className="inline-flex items-center gap-2 px-4 py-2 bg-blue-50 hover:bg-blue-600 text-blue-600 hover:text-white font-medium text-sm rounded-lg capitalize transition duration-200"
+                        >
+                          {platform} ↗
+                        </a>
+                      );
+                    })}
+
+                    {Object.values(socials).every((val) => !val.trim()) && (
+                      <p className="text-sm text-slate-500">
+                        {isOwnProfile
+                          ? 'No social links added. Click "Edit Profile" to add yours.'
+                          : "No social links added yet."}
+                      </p>
+                    )}
+                  </div>
+                </div>
+              </div>
+            )}
+          </div>
+        )}
       </div>
     </div>
   );
