@@ -110,6 +110,36 @@ export default function StudentScheduleSection({ userId }) {
             });
           }
         }
+
+        const nowTime = new Date();
+        const todayName = nowTime.toLocaleDateString('en-US', { weekday: 'long' });
+        const todayStamp = nowTime.toISOString().slice(0, 10);
+        const currentHHMM = nowTime.toTimeString().slice(0, 5);
+        const endHHMM = (item.end_time || '').slice(0, 5);
+        const doneKey = `done-${todayStamp}-${item.id}`;
+
+        if (
+          item.notify_enabled &&
+          item.day_of_week === todayName &&
+          endHHMM &&
+          currentHHMM >= endHHMM &&
+          !notifiedKeysRef.current.has(doneKey)
+        ) {
+          notifiedKeysRef.current.add(doneKey);
+          const doneMsg = `You're done with ${item.subject_name} (${endHHMM})!`;
+          setBannerAlert(doneMsg);
+
+          if (
+            typeof window !== 'undefined' &&
+            'Notification' in window &&
+            Notification.permission === 'granted'
+          ) {
+            new Notification('Class Completed', {
+              body: doneMsg,
+              icon: '/icon-192x192.png',
+            });
+          }
+        }
       });
     }, 15000);
 
@@ -223,8 +253,16 @@ export default function StudentScheduleSection({ userId }) {
     if (error) setErrorMsg(error.message);
   }
 
-  async function deleteSchedule(id) {
-    setSchedules((prev) => prev.filter((item) => item.id !== id));
+  async function deleteSchedule(item) {
+    const label = item?.subject_name || 'this subject';
+    const ok =
+      typeof window !== 'undefined'
+        ? window.confirm(`Are you sure you want to delete "${label}"?`)
+        : true;
+    if (!ok) return;
+
+    const id = item.id;
+    setSchedules((prev) => prev.filter((row) => row.id !== id));
     const { error } = await supabase.from('schedules').delete().eq('id', id);
     if (error) setErrorMsg(error.message);
   }
@@ -326,15 +364,13 @@ export default function StudentScheduleSection({ userId }) {
       <div className="rounded-2xl border border-gray-200 bg-white p-4 shadow-sm">
         <div className="flex items-center justify-between mb-3">
           <h3 className="text-base font-bold text-gray-900">Daily Class Schedule</h3>
-          {notifPermission !== 'granted' && (
-            <button
-              type="button"
-              onClick={enableNotifications}
-              className="rounded-lg bg-[#EFF6FF] px-3 py-1.5 text-xs font-semibold text-[#165DFC] hover:bg-blue-100 transition"
-            >
-              Enable Alerts
-            </button>
-          )}
+          <button
+            type="button"
+            onClick={enableNotifications}
+            className="rounded-lg bg-[#EFF6FF] px-3 py-1.5 text-xs font-semibold text-[#165DFC] hover:bg-blue-100 transition"
+          >
+            {notifPermission === 'granted' ? 'Alerts ON • Per Subject' : 'Enable Alerts'}
+          </button>
         </div>
 
         {/* Day Selector Pills */}
@@ -455,7 +491,7 @@ export default function StudentScheduleSection({ userId }) {
                     </button>
                     <button
                       type="button"
-                      onClick={() => deleteSchedule(item.id)}
+                      onClick={() => deleteSchedule(item)}
                       className="px-1.5 py-1 text-xs font-semibold text-gray-400 hover:text-red-600"
                       title="Delete subject"
                     >
