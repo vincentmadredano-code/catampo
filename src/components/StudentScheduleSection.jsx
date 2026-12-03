@@ -33,6 +33,7 @@ export default function StudentScheduleSection({ userId }) {
   // Alerts & Errors
   const [errorMsg, setErrorMsg] = useState(null);
   const [notifPermission, setNotifPermission] = useState('default');
+  const [alertsPaused, setAlertsPaused] = useState(false);
   const [bannerAlert, setBannerAlert] = useState(null);
   const notifiedKeysRef = useRef(new Set());
 
@@ -83,6 +84,8 @@ export default function StudentScheduleSection({ userId }) {
       const dateStamp = now.toISOString().slice(0, 10);
       const targetTime = new Date(now.getTime() + 10 * 60000);
       const targetHHMM = targetTime.toTimeString().slice(0, 5);
+
+      if (alertsPaused) return;
 
       schedules.forEach((item) => {
         const alertKey = `${dateStamp}-${item.id}`;
@@ -144,7 +147,7 @@ export default function StudentScheduleSection({ userId }) {
     }, 15000);
 
     return () => clearInterval(interval);
-  }, [schedules]);
+  }, [schedules, alertsPaused]);
 
   async function handleSaveAcademic() {
     setSavingAcademic(true);
@@ -167,8 +170,14 @@ export default function StudentScheduleSection({ userId }) {
       alert('On iPhone, tap Share → Add to Home Screen first, then open Catampo from your Home Screen icon to enable notifications.');
       return;
     }
+    if (Notification.permission === 'granted') {
+      setAlertsPaused((prev) => !prev);
+      setNotifPermission('granted');
+      return;
+    }
     const perm = await Notification.requestPermission();
     setNotifPermission(perm);
+    setAlertsPaused(false);
   }
 
   async function handleAddSchedule(e) {
@@ -369,7 +378,7 @@ export default function StudentScheduleSection({ userId }) {
             onClick={enableNotifications}
             className="rounded-lg bg-[#EFF6FF] px-3 py-1.5 text-xs font-semibold text-[#165DFC] hover:bg-blue-100 transition"
           >
-            {notifPermission === 'granted' ? 'Alerts ON • Per Subject' : 'Enable Alerts'}
+            {notifPermission === 'granted' ? (alertsPaused ? 'Alerts Paused • Tap ON' : 'Alerts ON • Per Subject') : 'Enable Alerts'}
           </button>
         </div>
 
