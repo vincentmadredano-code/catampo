@@ -1,18 +1,28 @@
 "use client";
 
 import { useState, useEffect } from "react";
+import { supabase } from "@/lib/supabase";
+
+async function hashPassword(password) {
+  const encoder = new TextEncoder();
+  const data = encoder.encode(password);
+  const hashBuffer = await crypto.subtle.digest("SHA-256", data);
+  return Array.from(new Uint8Array(hashBuffer))
+    .map((b) => b.toString(16).padStart(2, "0"))
+    .join("");
+}
 
 export default function StudentPortalApp() {
-  // Navigation & Auth State
-  const [view, setView] = useState("login"); // 'login' | 'register' | 'profile'
+  const [view, setView] = useState("login");
   const [currentUser, setCurrentUser] = useState(null);
+  const [loading, setLoading] = useState(true);
+  const [submitting, setSubmitting] = useState(false);
 
-  // Auth Form Inputs
   const [username, setUsername] = useState("");
   const [password, setPassword] = useState("");
   const [showPassword, setShowPassword] = useState(false);
+  const [inviteCode, setInviteCode] = useState("");
 
-  // Profile Data Inputs
   const [profilePic, setProfilePic] = useState("");
   const [hobby, setHobby] = useState("");
   const [quote, setQuote] = useState("");
@@ -24,127 +34,210 @@ export default function StudentPortalApp() {
     twitter: "",
   });
 
-  // UI Mode for Profile (Edit vs View)
   const [isEditing, setIsEditing] = useState(false);
 
-  // Check if user is already logged in on page load
-  useEffect(() => {
-    const savedSession = localStorage.getItem("currentUser");
-    const users = JSON.parse(localStorage.getItem("users") || "{}");
-
-    if (savedSession && users[savedSession]) {
-      loadUserData(savedSession, users[savedSession]);
-      setView("profile");
-    }
-  }, []);
-
-  const loadUserData = (userKey, userData) => {
-    setCurrentUser(userKey);
-    setProfilePic(userData.profilePic || "");
-    setHobby(userData.hobby || "");
-    setQuote(userData.quote || "");
+  const loadUserData = (userData) => {
+    setCurrentUser(userData.username);
+    setProfilePic(userData.avatar_url || "");
+    setHobby(userData.hobbies || "");
+    setQuote(userData.favorite_quote || "");
     setSocials({
-      facebook: userData.socials?.facebook || "",
-      instagram: userData.socials?.instagram || "",
-      tiktok: userData.socials?.tiktok || "",
-      github: userData.socials?.github || "",
-      twitter: userData.socials?.twitter || "",
+      facebook: userData.facebook_url || "",
+      instagram: userData.instagram_url || "",
+      tiktok: userData.tiktok_url || "",
+      github: userData.github_url || "",
+      twitter: userData.twitter_url || "",
     });
   };
 
-  // Handle Account Creation
-  const handleRegister = (e) => {
+  useEffect(() => {
+    const restoreSession = async () => {
+      const savedSession = localStorage.getItem("currentUser");
+      if (!savedSession) {
+        setLoading(false);
+        return;
+      }
+
+      const { data: userData, error } = await supabase
+        .from("profiles")
+        .select("*")
+        .eq("username", savedSession)
+        .maybeSingle();
+
+      if (!error && userData) {
+        loadUserData(userData);
+        setView("profile");
+      } else {
+        localStorage.removeItem("currentUser");
+      }
+      setLoading(false);
+    };
+
+    restoreSession();
+  }, []);
+
+  const handleRegister = async (e) => {
     e.preventDefault();
-    if (!username.trim() || !password.trim()) return;
+    const cleanUsername = username.trim().toLowerCase();
+    if (!cleanUsername || !password.trim()) return;
 
-    const existingUsers = JSON.parse(localStorage.getItem("users") || "{}");
+    if (inviteCode.trim() !== process.env.NEXT_PUBLIC_PORTAL_CODE) {
+      alert("Invalid Student Access Code. Please ask your instructor for the code.");
+      return;
+    }
 
-    if (existingUsers[username]) {
+    const nameFormat = /^[a-z]{2,}\.[a-z]{2,}$/;
+    if (!nameFormat.test(cleanUsername)) {
+      alert("Username must follow the firstname.lastname format (e.g., juan.delacruz).");
+      return;
+    }
+
+    if (password.length < 8) {
+      alert("Password must be at least 8 characters long.");
+      return;
+    }
+
+    setSubmitting(true);
+
+    const { data: existingUser } = await supabase
+      .from("profiles")
+      .select("username")
+      .eq("username", cleanUsername)
+      .maybeSingle();
+
+    if (existingUser) {
+      setSubmitting(false);
       alert("Username already exists! Please choose another.");
       return;
     }
 
-    const newUser = {
-      password,
-      profilePic: "",
-      hobby: "",
-      quote: "",
-      socials: {
-        facebook: "",
-        instagram: "",
-        tiktok: "",
-        github: "",
-        twitter: "",
-      },
-    };
+    const pwHash = await hashPassword(password);
 
-    existingUsers[username] = newUser;
-    localStorage.setItem("users", JSON.stringify(existingUsers));
-    localStorage.setItem("currentUser", username);
+    const { data: createdUser, error } = await supabase
+      .from("profiles")
+      .insert([{ username: cleanUsername, password_hash: pwHash }])
+      .select()
+      .single();
 
-    loadUserData(username, newUser);
-    setIsEditing(true); // Automatically open profile setup after creating account
+    setSubmitting(false);
+
+    if (error) {
+      alert("Error creating account: " + error.message);
+      return;
+    }
+
+    localStorage.setItem("currentUser", cleanUsername);
+    loadUserData(createdUser);
+    setIsEditing(true);
+    setView("profile");
+    setUsername("");
+    setPassword("");
+    setInviteCode("");
+  };
+
+  const handleLogin = async (e) => {
+    e.preventDefault();
+    const cleanUsername = username.trim().toLowerCase();
+    if (!cleanUsername || !password) return;
+
+    setSubmitting(true);
+    const pwHash = await hashPassword(password);
+
+    const { data: userData, error } = await supabase
+      .from("profiles")
+      .select("*")
+      .eq("username", cleanUsername)
+      .maybeSingle();
+
+    if (error || !userData || userData.password_hash !== pwHash) {
+      setSubmitting(false);
+      alert("Invalid username or password!");
+      return;
+    }
+
+    await supabase
+      .from("profiles")
+      .update({ last_login: new Date().toISOString() })
+      .eq("username", cleanUsername);
+
+    setSubmitting(false);
+    localStorage.setItem("currentUser", cleanUsername);
+    loadUserData(userData);
+    setIsEditing(false);
     setView("profile");
     setUsername("");
     setPassword("");
   };
 
-  // Handle Login
-  const handleLogin = (e) => {
-    e.preventDefault();
-    const existingUsers = JSON.parse(localStorage.getItem("users") || "{}");
-
-    if (existingUsers[username] && existingUsers[username].password === password) {
-      localStorage.setItem("currentUser", username);
-      loadUserData(username, existingUsers[username]);
-      setIsEditing(false);
-      setView("profile");
-      setUsername("");
-      setPassword("");
-    } else {
-      alert("Invalid username or password!");
-    }
-  };
-
-  // Handle Logout
   const handleLogout = () => {
     localStorage.removeItem("currentUser");
     setCurrentUser(null);
     setView("login");
   };
 
-  // Handle Profile Picture File Upload (Converts image to Base64 for localStorage)
   const handleImageUpload = (e) => {
     const file = e.target.files[0];
     if (!file) return;
 
     const reader = new FileReader();
     reader.onloadend = () => {
-      setProfilePic(reader.result);
+      const img = new Image();
+      img.onload = () => {
+        const canvas = document.createElement("canvas");
+        const maxSize = 256;
+        let width = img.width;
+        let height = img.height;
+
+        if (width > height && width > maxSize) {
+          height = Math.round((height * maxSize) / width);
+          width = maxSize;
+        } else if (height > maxSize) {
+          width = Math.round((width * maxSize) / height);
+          height = maxSize;
+        }
+
+        canvas.width = width;
+        canvas.height = height;
+        const ctx = canvas.getContext("2d");
+        ctx.drawImage(img, 0, 0, width, height);
+        setProfilePic(canvas.toDataURL("image/jpeg", 0.8));
+      };
+      img.src = reader.result;
     };
     reader.readAsDataURL(file);
   };
 
-  // Save Profile Changes
-  const handleSaveProfile = (e) => {
+  const handleSaveProfile = async (e) => {
     e.preventDefault();
-    const existingUsers = JSON.parse(localStorage.getItem("users") || "{}");
+    if (!currentUser) return;
 
-    if (existingUsers[currentUser]) {
-      existingUsers[currentUser] = {
-        ...existingUsers[currentUser],
-        profilePic,
-        hobby,
-        quote,
-        socials,
-      };
-      localStorage.setItem("users", JSON.stringify(existingUsers));
-      setIsEditing(false);
-      alert("Profile saved!");
+    setSubmitting(true);
+
+    const { error } = await supabase
+      .from("profiles")
+      .update({
+        avatar_url: profilePic,
+        hobbies: hobby,
+        favorite_quote: quote,
+        facebook_url: socials.facebook,
+        instagram_url: socials.instagram,
+        tiktok_url: socials.tiktok,
+        github_url: socials.github,
+        twitter_url: socials.twitter,
+      })
+      .eq("username", currentUser);
+
+    setSubmitting(false);
+
+    if (error) {
+      alert("Error saving profile: " + error.message);
+      return;
     }
+
+    setIsEditing(false);
+    alert("Profile saved!");
   };
 
-  // Helper to ensure links open properly in a new tab even if user forgot "https://"
   const formatUrl = (url) => {
     if (!url) return "#";
     return url.startsWith("http://") || url.startsWith("https://")
@@ -152,9 +245,14 @@ export default function StudentPortalApp() {
       : `https://${url}`;
   };
 
-  // ==========================================
-  // VIEW 1 & 2: LOGIN & REGISTER (Same Page)
-  // ==========================================
+  if (loading) {
+    return (
+      <div className="min-h-screen flex items-center justify-center bg-slate-50 p-4">
+        <p className="text-slate-500 text-sm font-medium">Loading portal...</p>
+      </div>
+    );
+  }
+
   if (view === "login" || view === "register") {
     const isLogin = view === "login";
 
@@ -184,7 +282,7 @@ export default function StudentPortalApp() {
                 value={username}
                 onChange={(e) => setUsername(e.target.value)}
                 placeholder={
-                  isLogin ? "Enter your username" : "Choose a username"
+                  isLogin ? "Enter your username" : "firstname.lastname"
                 }
                 className="w-full px-3 py-2 border border-slate-300 rounded-lg focus:outline-none focus:ring-2 focus:ring-blue-500 text-slate-800"
               />
@@ -200,7 +298,7 @@ export default function StudentPortalApp() {
                 value={password}
                 onChange={(e) => setPassword(e.target.value)}
                 placeholder={
-                  isLogin ? "Enter your password" : "Create a password"
+                  isLogin ? "Enter your password" : "Create a password (8+ chars)"
                 }
                 className="w-full px-3 py-2 border border-slate-300 rounded-lg focus:outline-none focus:ring-2 focus:ring-blue-500 text-slate-800"
               />
@@ -222,15 +320,37 @@ export default function StudentPortalApp() {
               </label>
             </div>
 
+            {!isLogin && (
+              <div>
+                <label className="block text-sm font-medium text-slate-700 mb-1">
+                  Student Access Code
+                </label>
+                <input
+                  type="text"
+                  required
+                  value={inviteCode}
+                  onChange={(e) => setInviteCode(e.target.value)}
+                  placeholder="Enter class invite code"
+                  className="w-full px-3 py-2 border border-slate-300 rounded-lg focus:outline-none focus:ring-2 focus:ring-blue-500 text-slate-800"
+                />
+              </div>
+            )}
+
             <button
               type="submit"
-              className="w-full bg-blue-600 hover:bg-blue-700 text-white font-semibold py-2 px-4 rounded-lg transition duration-200"
+              disabled={submitting}
+              className="w-full bg-blue-600 hover:bg-blue-700 disabled:opacity-50 text-white font-semibold py-2 px-4 rounded-lg transition duration-200"
             >
-              {isLogin ? "Login" : "Sign Up"}
+              {submitting
+                ? isLogin
+                  ? "Logging in..."
+                  : "Creating account..."
+                : isLogin
+                ? "Login"
+                : "Sign Up"}
             </button>
           </form>
 
-          {/* Toggle between Login and Create Account without leaving the page */}
           <p className="text-sm text-center text-slate-600 mt-6">
             {isLogin ? "Don't have an account? " : "Already have an account? "}
             <button
@@ -239,6 +359,7 @@ export default function StudentPortalApp() {
                 setView(isLogin ? "register" : "login");
                 setUsername("");
                 setPassword("");
+                setInviteCode("");
               }}
               className="text-blue-600 hover:underline font-medium"
             >
@@ -254,13 +375,9 @@ export default function StudentPortalApp() {
     );
   }
 
-  // ==========================================
-  // VIEW 3: STUDENT PROFILE DASHBOARD
-  // ==========================================
   return (
     <div className="min-h-screen bg-slate-50 py-10 px-4">
       <div className="max-w-xl mx-auto bg-white rounded-2xl shadow-md border border-slate-100 overflow-hidden">
-        {/* Top Banner */}
         <div className="bg-blue-600 h-28 relative">
           <button
             onClick={handleLogout}
@@ -271,7 +388,6 @@ export default function StudentPortalApp() {
         </div>
 
         <div className="px-8 pb-8">
-          {/* Profile Picture Avatar */}
           <div className="relative -mt-14 mb-4 flex justify-between items-end">
             <div className="w-28 h-28 rounded-full border-4 border-white bg-slate-200 overflow-hidden shadow-md flex items-center justify-center">
               {profilePic ? (
@@ -300,9 +416,7 @@ export default function StudentPortalApp() {
           <h1 className="text-2xl font-bold text-slate-800">@{currentUser}</h1>
 
           {isEditing ? (
-            /* EDIT PROFILE FORM */
             <form onSubmit={handleSaveProfile} className="mt-6 space-y-5">
-              {/* Upload Profile Picture */}
               <div>
                 <label className="block text-sm font-medium text-slate-700 mb-1">
                   Add Profile Picture
@@ -315,7 +429,6 @@ export default function StudentPortalApp() {
                 />
               </div>
 
-              {/* Hobby */}
               <div>
                 <label className="block text-sm font-medium text-slate-700 mb-1">
                   What&apos;s your hobby?
@@ -329,7 +442,6 @@ export default function StudentPortalApp() {
                 />
               </div>
 
-              {/* Quote */}
               <div>
                 <label className="block text-sm font-medium text-slate-700 mb-1">
                   Favorite Quote
@@ -343,7 +455,6 @@ export default function StudentPortalApp() {
                 />
               </div>
 
-              {/* Social Media Links */}
               <div className="space-y-3 pt-2 border-t border-slate-100">
                 <h3 className="text-sm font-semibold text-slate-700">
                   Add Social Media Links
@@ -376,9 +487,10 @@ export default function StudentPortalApp() {
               <div className="flex gap-3 pt-2">
                 <button
                   type="submit"
-                  className="flex-1 bg-blue-600 hover:bg-blue-700 text-white font-semibold py-2 px-4 rounded-lg transition"
+                  disabled={submitting}
+                  className="flex-1 bg-blue-600 hover:bg-blue-700 disabled:opacity-50 text-white font-semibold py-2 px-4 rounded-lg transition"
                 >
-                  Save Profile
+                  {submitting ? "Saving..." : "Save Profile"}
                 </button>
                 <button
                   type="button"
@@ -390,9 +502,7 @@ export default function StudentPortalApp() {
               </div>
             </form>
           ) : (
-            /* VIEW PROFILE MODE */
             <div className="mt-6 space-y-6">
-              {/* Quote Display */}
               <div className="bg-slate-50 p-4 rounded-xl border border-slate-100">
                 <p className="text-xs font-semibold uppercase tracking-wider text-slate-400 mb-1">
                   Quote
@@ -402,7 +512,6 @@ export default function StudentPortalApp() {
                 </p>
               </div>
 
-              {/* Hobby Display */}
               <div>
                 <p className="text-xs font-semibold uppercase tracking-wider text-slate-400 mb-1">
                   Hobby
@@ -412,7 +521,6 @@ export default function StudentPortalApp() {
                 </p>
               </div>
 
-              {/* Clickable Social Media Buttons */}
               <div>
                 <p className="text-xs font-semibold uppercase tracking-wider text-slate-400 mb-3">
                   Social Media Links

@@ -1,6 +1,7 @@
 "use client";
 import { useEffect, useState } from "react";
 import { useRouter } from "next/navigation";
+import { supabase } from "@/lib/supabase";
 
 export default function ProfilePage() {
   const router = useRouter();
@@ -11,35 +12,61 @@ export default function ProfilePage() {
   const [instagram, setInstagram] = useState("");
   const [github, setGithub] = useState("");
   const [isEditing, setIsEditing] = useState(false);
+  const [loading, setLoading] = useState(true);
+  const [saving, setSaving] = useState(false);
 
   useEffect(() => {
-    const currentUser = localStorage.getItem("currentUser");
-    if (!currentUser) {
-      router.push("/login");
+    const loadProfile = async () => {
+      const currentUser = localStorage.getItem("currentUser");
+      if (!currentUser) {
+        router.push("/login");
+        return;
+      }
+
+      const { data: userData, error } = await supabase
+        .from("profiles")
+        .select("*")
+        .eq("username", currentUser)
+        .maybeSingle();
+
+      if (error || !userData) {
+        localStorage.removeItem("currentUser");
+        router.push("/login");
+        return;
+      }
+
+      setUsername(userData.username);
+      setBio(userData.bio || "");
+      setHobbies(userData.hobbies || "");
+      setFacebook(userData.facebook_url || "");
+      setInstagram(userData.instagram_url || "");
+      setGithub(userData.github_url || "");
+      setLoading(false);
+    };
+
+    loadProfile();
+  }, [router]);
+
+  const handleSave = async () => {
+    setSaving(true);
+    const { error } = await supabase
+      .from("profiles")
+      .update({
+        bio,
+        hobbies,
+        facebook_url: facebook,
+        instagram_url: instagram,
+        github_url: github,
+      })
+      .eq("username", username);
+
+    setSaving(false);
+
+    if (error) {
+      alert("Error saving profile: " + error.message);
       return;
     }
 
-    const users = JSON.parse(localStorage.getItem("users") || "{}");
-    const userData = users[currentUser];
-    if (userData) {
-      setUsername(currentUser);
-      setBio(userData.bio || "");
-      setHobbies(userData.hobbies || "");
-      setFacebook(userData.socials?.facebook || "");
-      setInstagram(userData.socials?.instagram || "");
-      setGithub(userData.socials?.github || "");
-    }
-  }, [router]);
-
-  const handleSave = () => {
-    const users = JSON.parse(localStorage.getItem("users") || "{}");
-    users[username] = {
-      ...users[username],
-      bio,
-      hobbies,
-      socials: { facebook, instagram, github },
-    };
-    localStorage.setItem("users", JSON.stringify(users));
     setIsEditing(false);
     alert("Profile saved!");
   };
@@ -49,11 +76,18 @@ export default function ProfilePage() {
     router.push("/login");
   };
 
-  // Ensures links open properly even if the user forgets "https://"
   const formatUrl = (url) => {
     if (!url) return "#";
     return url.startsWith("http://") || url.startsWith("https://") ? url : `https://${url}`;
   };
+
+  if (loading) {
+    return (
+      <div className="min-h-screen bg-gradient-to-br from-slate-900 via-slate-800 to-slate-900 p-6 flex items-center justify-center">
+        <p className="text-white text-lg font-medium">Loading profile...</p>
+      </div>
+    );
+  }
 
   return (
     <div className="min-h-screen bg-gradient-to-br from-slate-900 via-slate-800 to-slate-900 p-6 flex items-center justify-center">
@@ -131,9 +165,10 @@ export default function ProfilePage() {
             <div className="flex gap-3 pt-2">
               <button
                 onClick={handleSave}
-                className="flex-1 bg-blue-600 hover:bg-blue-700 text-white font-semibold py-2.5 rounded-lg transition"
+                disabled={saving}
+                className="flex-1 bg-blue-600 hover:bg-blue-700 disabled:opacity-50 text-white font-semibold py-2.5 rounded-lg transition"
               >
-                Save Changes
+                {saving ? "Saving..." : "Save Changes"}
               </button>
               <button
                 onClick={() => setIsEditing(false)}

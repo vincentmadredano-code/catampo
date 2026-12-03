@@ -2,6 +2,7 @@
 import { useState } from "react";
 import { useRouter } from "next/navigation";
 import Link from "next/link";
+import { supabase } from "@/lib/supabase";
 
 const BLOCKED_WORDS = [
   "asdf", "asdfg", "qwerty", "zxcv", "zxcvb",
@@ -32,6 +33,15 @@ function getPasswordChecks(pw) {
   };
 }
 
+async function hashPassword(password) {
+  const encoder = new TextEncoder();
+  const data = encoder.encode(password);
+  const hashBuffer = await crypto.subtle.digest("SHA-256", data);
+  return Array.from(new Uint8Array(hashBuffer))
+    .map((b) => b.toString(16).padStart(2, "0"))
+    .join("");
+}
+
 export default function AuthPage({ initialMode = "login" }) {
   const router = useRouter();
   const [mode, setMode] = useState(initialMode);
@@ -39,6 +49,7 @@ export default function AuthPage({ initialMode = "login" }) {
   const [password, setPassword] = useState("");
   const [confirmPassword, setConfirmPassword] = useState("");
   const [errorMsg, setErrorMsg] = useState("");
+  const [loading, setLoading] = useState(false);
 
   const passwordChecks = getPasswordChecks(password);
   const allPasswordValid =
@@ -47,22 +58,44 @@ export default function AuthPage({ initialMode = "login" }) {
     passwordChecks.hasLower &&
     passwordChecks.hasSpecial;
 
-  const handleSubmit = (e) => {
+  const handleSubmit = async (e) => {
     e.preventDefault();
     setErrorMsg("");
 
     const cleanUsername = username.trim();
-    const users = JSON.parse(localStorage.getItem("users") || "{}");
 
     if (mode === "login") {
       if (!cleanUsername || !password) {
         setErrorMsg("Please enter both username and password.");
         return;
       }
-      if (!users[cleanUsername] || users[cleanUsername].password !== password) {
+
+      setLoading(true);
+      const pwHash = await hashPassword(password);
+
+      const { data: user, error } = await supabase
+        .from("profiles")
+        .select("username, password_hash")
+        .eq("username", cleanUsername)
+        .maybeSingle();
+
+      if (error) {
+        setLoading(false);
+        setErrorMsg("Database error: " + error.message);
+        return;
+      }
+
+      if (!user || user.password_hash !== pwHash) {
+        setLoading(false);
         setErrorMsg("Invalid username or password!");
         return;
       }
+
+      await supabase
+        .from("profiles")
+        .update({ last_login: new Date().toISOString() })
+        .eq("username", cleanUsername);
+
       localStorage.setItem("currentUser", cleanUsername);
       router.push("/profile");
       return;
@@ -85,13 +118,35 @@ export default function AuthPage({ initialMode = "login" }) {
       return;
     }
 
-    if (users[cleanUsername]) {
+    setLoading(true);
+
+    const { data: existingUser } = await supabase
+      .from("profiles")
+      .select("username")
+      .eq("username", cleanUsername)
+      .maybeSingle();
+
+    if (existingUser) {
+      setLoading(false);
       setErrorMsg("That username is already taken.");
       return;
     }
 
-    users[cleanUsername] = { password };
-    localStorage.setItem("users", JSON.stringify(users));
+    const pwHash = await hashPassword(password);
+
+    const { error: insertError } = await supabase.from("profiles").insert([
+      {
+        username: cleanUsername,
+        password_hash: pwHash,
+      },
+    ]);
+
+    if (insertError) {
+      setLoading(false);
+      setErrorMsg("Registration failed: " + insertError.message);
+      return;
+    }
+
     localStorage.setItem("currentUser", cleanUsername);
     router.push("/profile");
   };
@@ -175,9 +230,16 @@ export default function AuthPage({ initialMode = "login" }) {
 
           <button
             type="submit"
-            className="w-full py-2.5 px-4 bg-blue-600 hover:bg-blue-700 text-white font-semibold rounded-lg transition cursor-pointer"
+            disabled={loading}
+            className="w-full py-2.5 px-4 bg-blue-600 hover:bg-blue-700 disabled:opacity-50 text-white font-semibold rounded-lg transition cursor-pointer"
           >
-            {mode === "login" ? "Login" : "Register"}
+            {loading
+              ? mode === "login"
+                ? "Signing in..."
+                : "Creating account..."
+              : mode === "login"
+              ? "Login"
+              : "Register"}
           </button>
         </form>
 
