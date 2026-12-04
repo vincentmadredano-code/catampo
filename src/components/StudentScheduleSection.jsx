@@ -221,58 +221,66 @@ export default function StudentScheduleSection({ userId }) {
   }
 
   async function handleUpdateSubject(id) {
-    if (!editSubject.trim()) return;
-    setUpdatingSubject(true);
-    setErrorMsg(null);
+if (!editSubject.trim()) return;
+setUpdatingSubject(true);
+setErrorMsg(null);
 
-    const { data, error } = await supabase
-      .from('schedules')
-      .update({
-        subject_name: editSubject.trim(),
-        room: editRoom.trim(),
-        start_time: editStartTime,
-        end_time: editEndTime,
-      })
-      .eq('id', id)
+let query = supabase
+  .from('schedules')
+  .update({
+    subject_name: editSubject.trim(),
+    room: editRoom.trim(),
+    start_time: editStartTime,
+    end_time: editEndTime,
+  })
+  .eq('id', id);
 
-    setUpdatingSubject(false);
-    if (error) {
-      setErrorMsg(error.message); 
-    } else if (data) {
-      setSchedules((prev) =>
-        prev
-          .map((item) => (item.id === id ? data : item))
-          .sort((a, b) => a.start_time.localeCompare(b.start_time))
-      );
-      setEditingId(null);
-    }
-  }
+if (userId) {
+  query = query.eq('user_id', userId);
+}
 
-  async function toggleClassNotify(id, current) {
-    setSchedules((prev) =>
-      prev.map((item) => (item.id === id ? { ...item, notify_enabled: !current } : item))
-    );
-    const { error } = await supabase
-      .from('schedules')
-      .update({ notify_enabled: !current })
-      .eq('id', id);
+const { data, error } = await query.select().single();
 
-    if (error) setErrorMsg(error.message);
-  }
-
+setUpdatingSubject(false);
+if (error) {
+  setErrorMsg('Could not update subject: ' + error.message);
+} else if (data) {
+  setSchedules((prev) =>
+    prev
+      .map((item) => (item.id === id ? data : item))
+      .sort((a, b) => a.start_time.localeCompare(b.start_time))
+  );
+  setEditingId(null);
+}
+}
   async function deleteSchedule(item) {
-    const label = item?.subject_name || 'this subject';
-    const ok =
-      typeof window !== 'undefined'
-        ? window.confirm(`Are you sure you want to delete "${label}"?`)
-        : true;
-    if (!ok) return;
+const label = item?.subject_name || 'this subject';
+const ok =
+  typeof window !== 'undefined'
+    ? window.confirm(`Are you sure you want to delete "${label}"?`)
+    : true;
+if (!ok) return;
 
-    const id = item.id;
-    setSchedules((prev) => prev.filter((row) => row.id !== id));
-    const { error } = await supabase.from('schedules').delete().eq('id', id);
-    if (error) setErrorMsg(error.message);
-  }
+setErrorMsg(null);
+const id = item.id;
+
+let query = supabase.from('schedules').delete().eq('id', id);
+if (userId) {
+  query = query.eq('user_id', userId);
+}
+
+const { error } = await query;
+
+if (error) {
+  setErrorMsg('Could not delete subject: ' + error.message);
+  return;
+}
+
+setSchedules((prev) => prev.filter((row) => row.id !== id));
+if (editingId === id) {
+  setEditingId(null);
+}
+}
 
   const daySchedules = schedules.filter((s) => s.day_of_week === selectedDay);
 
