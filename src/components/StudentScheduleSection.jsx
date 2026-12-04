@@ -378,7 +378,7 @@ if (editingId === id) {
       {/* Daily Class Schedule Card */}
       <div className="rounded-2xl border border-gray-200 bg-white p-4 shadow-sm">
         <div className="flex items-center justify-between mb-3">
-          <h3 className="text-base font-bold text-gray-900">Daily Class Schedule</h3>
+          <h3 className="text-base font-bold text-gray-900"> My Daily Class Schedule</h3>
           <button
             type="button"
             onClick={enableNotifications}
